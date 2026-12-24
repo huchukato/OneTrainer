@@ -1,4 +1,5 @@
 import copy
+import json
 import os.path
 from pathlib import Path
 
@@ -37,9 +38,29 @@ class StableDiffusionXLModelSaver(
 
         os.makedirs(Path(destination).absolute(), exist_ok=True)
         save_pipeline.save_pretrained(destination)
+        self.__write_slow_tokenizer_files(destination)
 
         if dtype is not None:
             del save_pipeline
+
+    @staticmethod
+    def __write_slow_tokenizer_files(destination: str):
+        #save_pretrained only writes tokenizer.json when the loaded tokenizer is a
+        #fast one; the diffusers loader (CLIPTokenizer.from_pretrained) needs the
+        #slow files too - regenerate them from tokenizer.json
+        for tokenizer_dir in Path(destination).glob("tokenizer*"):
+            vocab_file = tokenizer_dir / "vocab.json"
+            json_file = tokenizer_dir / "tokenizer.json"
+            if not tokenizer_dir.is_dir() or vocab_file.exists() or not json_file.exists():
+                continue
+            model = json.loads(json_file.read_text()).get("model", {})
+            vocab, merges = model.get("vocab"), model.get("merges")
+            if vocab is None:
+                continue
+            vocab_file.write_text(json.dumps(vocab, indent=2))
+            if merges is not None:
+                lines = [" ".join(m) if isinstance(m, (list, tuple)) else m for m in merges]
+                (tokenizer_dir / "merges.txt").write_text("#version: 0.2\n" + "\n".join(lines) + "\n")
 
     def __save_safetensors(
             self,

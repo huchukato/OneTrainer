@@ -1,3 +1,4 @@
+import sys
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from pathlib import Path
@@ -38,9 +39,26 @@ from modules.util.ui.pyside6_settings import MainWindowSettings
 from modules.util.ui.pyside6_util import QtABCMeta, fit_form
 from modules.util.ui.PySide6UIState import PySide6UIState
 
-from PySide6.QtCore import QSettings, Qt, QTimer
-from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import QFileDialog, QGridLayout, QMainWindow, QMessageBox, QTabWidget, QWidget
+from PySide6.QtCore import QObject, QSettings, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QIcon, QTextCursor
+from PySide6.QtWebEngineWidgets import QWebEngineView
+from PySide6.QtWidgets import QFileDialog, QGridLayout, QMainWindow, QMessageBox, QPlainTextEdit, QTabWidget, QWidget
+
+
+class _LogWriter(QObject):
+    text = Signal(str)
+
+    def __init__(self, stream):
+        super().__init__()
+        self._stream = stream
+
+    def write(self, s):
+        self._stream.write(s)
+        if s:
+            self.text.emit(s)
+
+    def flush(self):
+        self._stream.flush()
 
 
 class BaseTrainUIView(ABC):
@@ -619,6 +637,41 @@ class TrainView(BaseTrainUIView, QMainWindow, metaclass=QtABCMeta):
         self.cloud_tab = CloudTabView(None, CloudTabController(self.controller.train_config, self), self.ui_state)
         self.tabview.addTab(self.cloud_tab, "cloud")
         self._tab_widgets["cloud"] = self.cloud_tab
+
+        log_page = QWidget()
+        log_lo = QGridLayout(log_page)
+        log_lo.setContentsMargins(0, 0, 0, 0)
+        self.log_edit = QPlainTextEdit()
+        self.log_edit.setReadOnly(True)
+        self.log_edit.setMaximumBlockCount(10000)
+        log_lo.addWidget(self.log_edit)
+        self.tabview.addTab(log_page, "log")
+        self._tab_widgets["log"] = log_page
+
+        self._log_writer_out = _LogWriter(sys.stdout)
+        self._log_writer_out.text.connect(self._append_log)
+        self._log_writer_err = _LogWriter(sys.stderr)
+        self._log_writer_err.text.connect(self._append_log)
+        sys.stdout = self._log_writer_out
+        sys.stderr = self._log_writer_err
+
+        tb_page = QWidget()
+        tb_lo = QGridLayout(tb_page)
+        tb_lo.setContentsMargins(0, 0, 0, 0)
+        self.tb_view = QWebEngineView()
+        tb_lo.addWidget(self.tb_view)
+        self.tabview.addTab(tb_page, "tensorboard")
+        self._tab_widgets["tensorboard"] = tb_page
+        self.tabview.currentChanged.connect(self._on_tab_changed)
+
+    def _on_tab_changed(self, index):
+        if self.tabview.widget(index) is self._tab_widgets.get("tensorboard"):
+            self.tb_view.setUrl(QUrl(f"http://localhost:{self.controller.train_config.tensorboard_port}"))
+
+    def _append_log(self, s):
+        self.log_edit.moveCursor(QTextCursor.MoveOperation.End)
+        self.log_edit.insertPlainText(s)
+        self.log_edit.moveCursor(QTextCursor.MoveOperation.End)
 
     def create_sampling_tab(self):
         tab_page = QWidget()

@@ -313,7 +313,10 @@ class TrainUIController:
             self.sync_run_name()
 
             if self.train_config.clear_cache_before_training and self.train_config.latent_caching \
-                    and not self.view.confirm("Clear Cache Before Training", "Clear cache?"):
+                    and not self.view.confirm("Clear Cache Before Training",
+                            "Delete the latent cache before starting?\n\n"
+                            "OK: the cache is wiped and rebuilt during this run (slower start).\n"
+                            "Cancel: abort - the training does not start."):
                 return
 
             self.view.save_default()

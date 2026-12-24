@@ -43,12 +43,15 @@ class BaseCloud(metaclass=ABCMeta):
                     f"Failed to start TensorBoard tunnel on port {self.config.tensorboard_port}: {exc}"
                 )
 
+    def _resolve_remote_output_file(self, remote: Path) -> Path:
+        return remote
+
     def download_output_model(self, local_output_dir: str):
-        remote = Path(get_output_model_destination(
+        remote = self._resolve_remote_output_file(Path(get_output_model_destination(
             self.config.final_output_dir,
             self.config.run_name,
             self.config.output_model_format,
-        ))
+        )))
         local = Path(get_output_model_destination(
             local_output_dir,
             self.config.run_name,
@@ -69,8 +72,11 @@ class BaseCloud(metaclass=ABCMeta):
         local_config_path=Path(self.config.local_workspace_dir,f"remote_config-{get_string_timestamp()}.json")
         local_config_path.parent.mkdir(parents=True, exist_ok=True)
         #no need to upload secrets - hugging face token is transferred via environment variable:
+        pack = self.config.to_pack_dict(secrets=False)
+        #remote trainers always run on Linux+NVIDIA - a local-only device (e.g. mps) would crash the remote trainer
+        pack["train_device"] = "cuda"
         with local_config_path.open(mode="w") as f:
-            json.dump(self.config.to_pack_dict(secrets=False), f, indent=4)
+            json.dump(pack, f, indent=4)
         self._upload_config_file(local_config_path)
 
         if hasattr(self.config,"local_base_model_name"):

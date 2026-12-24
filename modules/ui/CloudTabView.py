@@ -26,6 +26,9 @@ class BaseCloudTabView(ABC):
         self.components.label(frame, 0, 0, "Enabled",
                          tooltip="Enable cloud training")
         self.components.switch(frame, 0, 1, ui_state, "cloud.enabled")
+        cloud_state = ui_state.get_var("cloud")
+        trace_id = cloud_state.add_var_trace("enabled", self._on_cloud_enabled_changed)
+        self.destroyed.connect(lambda _obj=None, s=cloud_state, t=trace_id: s.remove_var_trace("enabled", t))
 
         self.components.label(frame, 1, 0, "Type",
                          tooltip="Choose LINUX to connect to a linux machine via SSH. Choose RUNPOD for additional functionality such as automatically creating and deleting pods.")
@@ -40,10 +43,6 @@ class BaseCloudTabView(ABC):
             ("NATIVE_SCP", CloudFileSync.NATIVE_SCP),
             ("FABRIC_SFTP", CloudFileSync.FABRIC_SFTP),
         ], ui_state, "cloud.file_sync")
-
-        self.components.label(frame, 3, 0, "API key",
-                         tooltip="Cloud service API key for RUNPOD. Leave empty for LINUX. This value is stored separately, not saved to your configuration file. ")
-        self.components.entry(frame, 3, 1, ui_state, "secrets.cloud.api_key")
 
         self.components.label(frame, 4, 0, "Hostname",
                          tooltip="SSH server hostname or IP. Leave empty if you have a Cloud ID or want to automatically create a new cloud.")
@@ -126,24 +125,13 @@ class BaseCloudTabView(ABC):
             self.components.labeled_field(frame, ui_state, row, self.components.switch, key, title, tooltip)
 
     def _build_container(self, frame, controller, ui_state):
-        self.components.label(frame, 0, 0, "Create cloud via API",
-                         tooltip="Automatically creates a new cloud instance if both Host:Port and Cloud ID are empty. Currently supported for RUNPOD.")
-        create_frame = self.components.inline_frame(frame, 0, 1)
-        self.components.switch(create_frame, 0, 0, ui_state, "cloud.create")
-        self.components.button(create_frame, 0, 1, "Create cloud via website", controller.open_create_cloud_url, sticky="nw")
-        self.create_frame = create_frame
+        self.components.label(frame, 0, 0, "API key",
+                         tooltip="RunPod API key. Stored separately, not saved to your configuration file.")
+        self.components.entry(frame, 0, 1, ui_state, "secrets.cloud.api_key")
 
         self.components.label(frame, 1, 0, "Cloud name",
                          tooltip="The name of the new cloud instance.")
         self.components.entry(frame, 1, 1, ui_state, "cloud.name")
-
-        self.components.label(frame, 2, 0, "Type",
-                         tooltip="Select the RunPod cloud type. See RunPod's website for details.")
-        self.components.options_kv(frame, 2, 1, [
-            ("", ""),
-            ("Community", "COMMUNITY"),
-            ("Secure", "SECURE"),
-        ], ui_state, "cloud.sub_type")
 
         self.components.label(frame, 3, 0, "GPU",
                          tooltip="Select the GPU type. Enter an API key before pressing the button.")
@@ -157,6 +145,28 @@ class BaseCloudTabView(ABC):
         self.components.label(frame, 5, 0, "Min download",
                          tooltip="Set the minimum download speed of the cloud in Mbps.")
         self.components.entry(frame, 5, 1, ui_state, "cloud.min_download", max_width=7)
+
+        self.components.label(frame, 6, 0, "Deploy",
+                         tooltip="Creates a new pod on RunPod with the settings above and fills in Cloud id, Hostname and Port.")
+        create_frame = self.components.inline_frame(frame, 6, 1)
+        self.components.button(create_frame, 0, 0, "Deploy", self._on_deploy, sticky="nw")
+        self.components.button(create_frame, 0, 1, "via website", controller.open_create_cloud_url, sticky="nw")
+        self.create_frame = create_frame
+
+    def _on_cloud_enabled_changed(self):
+        if self.ui_state.get_var("cloud.enabled").get():
+            self.ui_state.get_var("train_device").set("cuda")
+
+    def _on_deploy(self):
+        def _run():
+            try:
+                self.controller.deploy_pod()
+            except Exception as e:
+                print(f"Deploy failed: {e}")
+            self.components.call_after(self.frame, 0,
+                lambda: self.ui_state.get_var("secrets.cloud").update(self.controller.config.secrets.cloud))
+        import threading
+        threading.Thread(target=_run, daemon=True).start()
 
     def _build_completion_actions(self, frame, controller, ui_state):
         self.components._layout(frame).setColumnStretch(1, 0)
@@ -201,8 +211,9 @@ class CloudTabView(BaseCloudTabView, QWidget, metaclass=QtABCMeta):
             self.components._layout(column).setColumnStretch(0, 1)
 
         for column, sections in (
-            (left, (("Connection", self._build_connection), ("Setup", self._build_setup))),
-            (right, (("Downloads", self._build_download), ("Container", self._build_container),
+            (left, (("Container", self._build_container), ("Connection", self._build_connection),
+                    ("Setup", self._build_setup))),
+            (right, (("Downloads", self._build_download),
                      ("Completion Actions", self._build_completion_actions))),
         ):
             for row, (title, builder) in enumerate(sections):

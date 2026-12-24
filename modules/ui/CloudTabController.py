@@ -26,6 +26,11 @@ class CloudTabController:
             return [gpu['id'] for gpu in gpus]
         return []
 
+    def deploy_pod(self):
+        if self.config.cloud.type == CloudType.RUNPOD:
+            from modules.cloud.RunpodCloud import RunpodCloud
+            RunpodCloud(self.config).deploy()
+
     def open_create_cloud_url(self):
         if self.config.cloud.type == CloudType.RUNPOD:
             webbrowser.open("https://www.runpod.io/console/deploy?template=1a33vbssq9&type=gpu", new=0, autoraise=False)

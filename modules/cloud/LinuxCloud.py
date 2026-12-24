@@ -179,6 +179,9 @@ class LinuxCloud(BaseCloud):
             self.connection.run(cmd,disown=True)
             self.__trail_detached_trainer()
         else:
+            #tee the output to a persistent log file, so it survives crashes and retries
+            #and can be fetched with the workspace sync; pipefail keeps the trainer's exit code
+            cmd=f'bash -o pipefail -c {shlex.quote(cmd + " 2>&1 | tee -a " + shlex.quote(self.log_file))}'
             self.connection.run(cmd,in_stream=False)
 
     def __trail_detached_trainer(self):
@@ -252,6 +255,17 @@ class LinuxCloud(BaseCloud):
                 self.send_commands(commands)
             else:
                 raise
+
+    def _resolve_remote_output_file(self, remote: Path) -> Path:
+        #the remote trainer may have saved under a different name (e.g. model.safetensors);
+        #fall back to the newest safetensors file in the remote output directory
+        result = self.connection.run(
+            f'test -f {shlex.quote(remote.as_posix())} || ls -t {shlex.quote(remote.parent.as_posix())}/*.safetensors | head -1',
+            warn=True, hide=True, in_stream=False)
+        path = result.stdout.strip()
+        if result.exited == 0 and path:
+            return Path(path)
+        return remote
 
     def _upload_config_file(self,local : Path):
         self.file_sync.sync_up_file(local,Path(self.config_file))

@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 from modules.util.ui.theme import ThemeController
 
 from PySide6.QtCore import QSettings
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication, QComboBox, QStyleFactory, QWidget
 
 if TYPE_CHECKING:
@@ -88,6 +89,11 @@ def create_application() -> OneTrainerApplication:
     app = OneTrainerApplication(sys.argv)
     app.setOrganizationName("OneTrainer")
     app.setApplicationName("OneTrainer")
+
+    from pathlib import Path
+    icon_path = Path(__file__).resolve().parents[3] / "resources" / "icons" / "icon.png"
+    if icon_path.exists():
+        app.setWindowIcon(QIcon(str(icon_path)))
 
     # QApplication initializes the C locale from the environment (setlocale(LC_ALL, "")), which sets LC_NUMERIC
     # to a locale whose decimal separator may be a comma. C libraries then misparse '.' floats: protobuf's upb

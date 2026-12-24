@@ -105,13 +105,13 @@ class BaseGeneralTabView:
               "Number of threads used for the data loader. Increase if your GPU has room during caching, decrease if it's going out of memory during caching.",
               required=True, max_width=3)
 
-        field(1, self.components.entry, "train_device", "Train Device",
-              "The device used for training. Can be \"cuda\", \"cuda:0\", \"cuda:1\" etc. Default:\"cuda\". Must be \"cuda\" for multi-GPU training.",
-              required=True, max_width=7)
+        field(1, self.components.options, "train_device", "Train Device",
+              "The device used for training. \"cuda\" for NVIDIA GPUs, \"mps\" for Apple Silicon, \"cpu\" for CPU. Must be \"cuda\" for cloud and multi-GPU training.",
+              values=["cuda", "mps", "cpu"], max_width=7)
 
-        field(2, self.components.entry, "temp_device", "Temp Device",
+        field(2, self.components.options, "temp_device", "Temp Device",
               "The device used to temporarily offload models while they are not used. Default:\"cpu\"",
-              max_width=7)
+              values=["cpu", "cuda", "mps"], max_width=7)
 
         field(3, self.components.switch, "async_offloading", "Async Offloading",
               "Overlaps CPU<->GPU transfers with computation using CUDA streams. Applies to every offloaded component")
